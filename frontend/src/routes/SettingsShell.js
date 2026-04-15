@@ -22,6 +22,7 @@ import AdhocPaymentForm from "../components/settings/payments/AdhocPaymentForm"
 import AdhocPaymentConfirmation from "../components/settings/payments/AdhocPaymentConfirmation";
 import AdhocPaymentResult from "../components/settings/payments/AdhocPaymentResult";
 import ApiDetails from "../components/settings/biller/ApiDetails";
+import ConnectionsSettings from "../components/settings/connections";
 import BulkDownloadPreferences from "../components/BulkDownloadPreferences";
 import BulkDownloadPreferencesEdit from "../components/BulkDownloadPreferences/BulkDownloadPreferencesEdit";
 import BulkDownloadPreferencesSaved from "../components/BulkDownloadPreferences/BulkDownloadPreferencesSaved";
@@ -41,7 +42,7 @@ const getBillerSettingsTabs = (billerId, billerSettings) => [
 ];
 
 const getMyBillsSettingsTabs = (billerId, billerSettings) => [
-    {isEmber: true, linkTo: "biller.settings.connections", name: "connections"},
+    {linkTo: "/portal/customer/biller/" + billerId + "/settings/connections/view", name: "connections"},
     {isEmber: true, linkTo: "biller.settings.users", name: "users"},
     {isEmber: true, linkTo: "biller.settings.consents", name: "consents"},
     {linkTo: "/portal/customer/biller/" + billerId + "/settings/forwardingRules/view", name: "forwardingRules"},
@@ -165,6 +166,9 @@ const SettingsShell = ({match, location}) => {
                     <Route path={`${match.url}/forwardingRules/:id/delete`}
                            render={(props) => <ForwardingRulesDeleteForm billerId={biller.id} id={props.match.params.id}/>}/>
 
+                    <Route path={`${match.url}/connections/view`}>
+                        <ConnectionsSettings billerId={biller.id} billerSettings={billerSettings}/>
+                    </Route>
                     <Route path={`${match.url}/apiDetails/view`}>
                         <ApiDetails billerId={biller.id}/>
                     </Route>

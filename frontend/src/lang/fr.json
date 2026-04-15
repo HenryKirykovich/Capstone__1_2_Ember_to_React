@@ -347,6 +347,16 @@
   "settings.tab.title.bulkDownloadPreference": "Préférences de téléchargement groupé",
   "settings.tab.title.connections": "Connexions",
 
+  "connections.heading.sme": "Connexions aux logiciels comptables",
+  "connections.heading.agents": "Logiciels de gestion immobilière",
+  "connections.status.connected": "Connecté",
+  "connections.status.reconnect": "Reconnexion requise",
+  "connections.status.disconnected": "Déconnecté",
+  "connections.disconnect": "Déconnecter",
+  "connections.cancel": "Annuler",
+  "connections.or": "OU",
+  "connections.connectionDate": "Connecté depuis",
+
   "settings.contactDetails.heading": "Détails du contact",
   "settings.contactDetails.info": "Ces détails seront utilisés dans les courriels de notification d'inscription envoyés aux payeurs",
   "settings.contactDetails.name": "Nom",
