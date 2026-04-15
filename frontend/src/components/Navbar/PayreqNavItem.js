@@ -7,13 +7,27 @@ import {useAppState} from "../../state";
 
 const isRootLevel = action => action.link;
 
+// Routes that have been migrated to React and should use history.push
+const reactRoutes = new Set(["biller.registrationsinit", "biller.registrations"]);
+
 const buildBillerHref = (emberLink, billerId) => {
     const path = emberLink.replace("biller.", "").replace(/\./g, "/");
     return `/customer#/biller/${billerId}/${path}`
 };
 
+const buildReactBillerHref = (emberLink, billerId) => {
+    if (emberLink === "biller.registrationsinit" || emberLink === "biller.registrations") {
+        return `/portal/customer/biller/${billerId}/registrations/billers`;
+    }
+    const path = emberLink.replace("biller.", "").replace(/\./g, "/");
+    return `/portal/customer/biller/${billerId}/${path}`;
+};
+
 const buildHref = (link, billerId, isReactLink) => {
     if (!link) return "/customer#/";
+    if (link.includes("biller.") && reactRoutes.has(link)) {
+        return buildReactBillerHref(link, billerId);
+    }
     if (link.includes("biller.")) {
         return buildBillerHref(link, billerId);
     }
@@ -54,10 +68,11 @@ const PayreqNavItem = ({intl, action, billerId, history, onSelect}) => {
     const {iconClass, label, link: emberLink, isReactLink} = action;
     const href = buildHref(emberLink, billerId, isReactLink);
     const [{biller}] = useAppState();
-    const navText = label === "registrations" && isMyPayer(biller) ? intl.formatMessage({id: "navbar.subscriptions"}) : intl.formatMessage({id: "navbar." + label});
+    const navText = label === "registrations" && isMyPayer(biller) ? intl.formatMessage({id: "navbar.connections"}) : intl.formatMessage({id: "navbar." + label});
     const navIconComponent = <Glyphicon aria-hidden="true" glyph={iconClass}/>;
+    const isReact = isReactLink || (emberLink && reactRoutes.has(emberLink));
     if (isRootLevel(action)) {
-        if (isReactLink) {
+        if (isReact) {
             return <NavItem onSelect={onSelect} onClick={() => history.push(href)}>{navIconComponent}{navText}</NavItem>
         }
         return <NavItem href={href} onClick={() => window.location.href = href}>{navIconComponent}{navText}</NavItem>;
