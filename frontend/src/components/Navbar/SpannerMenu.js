@@ -30,7 +30,7 @@ const SpannerMenu = ({intl, biller, user}) => {
             {isBiller(biller) &&
             <MenuItem eventKey="2" href="/customer#/user/notifications">{intl.formatMessage({id: "spannerMenu.notificationSettings"})}</MenuItem>}
             {!isBiller(biller) &&
-            <MenuItem eventKey="2" href={`/customer#/biller/${id}/settings/biller`}>{intl.formatMessage({id: "spannerMenu.accountSettings"})}</MenuItem>}
+            <MenuItem eventKey="2" href={`/portal/customer/biller/${id}/settings/connections/view`}>{intl.formatMessage({id: "spannerMenu.accountSettings"})}</MenuItem>}
             <MenuItem eventKey="3" href="/customer#/user/organisations/add">{intl.formatMessage({id: "spannerMenu.addMyBillsAccount"})}</MenuItem>
             {!isBiller(biller) &&
                 <React.Fragment>
