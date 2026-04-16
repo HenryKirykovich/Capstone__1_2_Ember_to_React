@@ -80,7 +80,7 @@ define(['text!templates/settings-biller.html',
 
             if(model.systemId === "incoming-invoice") {
                 //this.set("name", "users");
-                window.location.href = "/portal/customer/biller/" + this.modelFor("biller").id + "/settings/connections";
+                window.location.href = "/portal/customer/biller/" + this.modelFor("biller").id + "/settings/connections/view";
                 return;
             }
         },
