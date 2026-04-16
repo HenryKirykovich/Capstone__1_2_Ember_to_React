@@ -133,7 +133,7 @@ define(['i18n!nls/settings',
 
             if(App.billerSettings.systemId === "incoming-invoice" && App.BillerSettingsController.childTabs.length === 0){
                 App.BillerSettingsController.childTabs.push(App.SettingsTab.create({
-                    linkTo: "biller.settings.connections",
+                    href: "/portal/customer/biller/" + this.billerId + "/settings/connections",
                     name: "connections",
                     idx: 0
                 }));
@@ -144,7 +144,7 @@ define(['i18n!nls/settings',
                 }));
                 if(App.billerSettings.isCompany === true) {
                     App.BillerSettingsController.childTabs.push(App.SettingsTab.create({
-                        linkTo: "biller.settings.consents",
+                        href: "/portal/customer/biller/" + this.billerId + "/settings/consents",
                         name: "consents",
                         idx: 3
                     }));
@@ -198,7 +198,7 @@ define(['i18n!nls/settings',
                 }));
                 if(hasAgent) {
                     App.BillerSettingsController.childTabs.push(App.SettingsTab.create({
-                        linkTo: "biller.settings.consents",
+                        href: "/portal/customer/biller/" + this.billerId + "/settings/consents",
                         name: "consents",
                         idx: 6
                     }));

@@ -1,10 +1,19 @@
 import React, {useEffect, useState} from "react";
 import axios from "axios";
 import {injectIntl} from "react-intl";
-import {Button} from "react-bootstrap";
-import {TextInput} from "../../common";
+import {Button, Modal} from "react-bootstrap";
 import Loading from "../../Loading";
 import {getDateAsUTCFormatted} from "../../../utils/date-utils";
+
+const STATUS_MAP = {
+    pending: "settings.consents.status.pending",
+    authorised: "settings.consents.status.authorised",
+    deactivated: "settings.consents.status.deactivated",
+    cancelled: "settings.consents.status.cancelled",
+};
+
+const isActive = (status) => status === "authorised" || status === "pending";
+const isPending = (status) => status === "pending";
 
 const ConsentsSettings = ({billerId, biller, intl}) => {
     const [consents, setConsents] = useState([]);
@@ -14,9 +23,16 @@ const ConsentsSettings = ({billerId, biller, intl}) => {
     const [isLoading, setIsLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState("");
     const [resendErrorMessage, setResendErrorMessage] = useState("");
+    const [editingId, setEditingId] = useState(null);
+    const [editNoticeId, setEditNoticeId] = useState("");
+    const [showUnauthoriseModal, setShowUnauthoriseModal] = useState(false);
+    const [consentToRemove, setConsentToRemove] = useState(null);
+    const [meta, setMeta] = useState({});
 
-    const isBiller = biller?.systemId !== "incoming-invoice";
-    const allowAgentRegistrationsFromContacts = biller?.allowAgentRegistrationsFromContacts;
+    const isBiller = meta.isBiller !== undefined ? meta.isBiller : (biller?.systemId !== "incoming-invoice");
+    const allowAgentRegistrationsFromContacts = meta.allowAgentRegistrationsFromContacts !== undefined
+        ? meta.allowAgentRegistrationsFromContacts
+        : biller?.allowAgentRegistrationsFromContacts;
 
     useEffect(() => {
         if (billerId) {
@@ -26,72 +42,124 @@ const ConsentsSettings = ({billerId, biller, intl}) => {
 
     const fetchConsents = (search = "") => {
         setIsLoading(true);
-        axios.get("/data/consents", {params: {billerId, searchTerm: search}})
+        axios.get("/data/consents", {params: {billerId, searchTerm: search}, localErrorHandling: true})
             .then(({data}) => {
                 setConsents(data.consents || []);
+                if (data.meta) setMeta(data.meta);
                 setIsLoading(false);
             })
-            .catch(error => {
-                console.error("Error fetching consents:", error);
+            .catch(() => {
+                setResendErrorMessage(intl.formatMessage({id: "settings.consents.getAuthError"}));
                 setIsLoading(false);
             });
     };
 
     const handleSearch = (e) => {
         e.preventDefault();
+        setResendErrorMessage("");
+        setErrorMessage("");
         fetchConsents(searchTerm);
     };
 
     const handleRequestConsent = () => {
         setErrorMessage("");
-        
+        setResendErrorMessage("");
+
         if (!agentMyBillsEmail) {
             setErrorMessage(intl.formatMessage({id: "settings.consents.emailRequired"}));
             return;
         }
 
-        axios.post("/data/consents/request", {
-            billerId,
-            agentMyBillsEmail,
-            noticeId: allowAgentRegistrationsFromContacts ? noticeId : null
-        })
-            .then(() => {
-                alert(intl.formatMessage({id: "settings.consents.requestSent"}));
-                setAgentMyBillsEmail("");
-                setNoticeId("");
-                fetchConsents();
+        axios.post("/data/settings/consent", {
+            mybillsagentemail: agentMyBillsEmail,
+            noticeId: allowAgentRegistrationsFromContacts ? noticeId : null,
+            billerId
+        }, {localErrorHandling: true})
+            .then(({data: resp}) => {
+                if (resp.success) {
+                    setAgentMyBillsEmail("");
+                    setNoticeId("");
+                    fetchConsents(searchTerm);
+                } else {
+                    const errorKey = resp.error ? `settings.consents.errors.${resp.error}` : "settings.consents.requestFailed";
+                    let msg = intl.formatMessage({id: errorKey}, {email: agentMyBillsEmail});
+                    setErrorMessage(msg);
+                }
             })
-            .catch(error => {
-                console.error("Error requesting consent:", error);
+            .catch(() => {
                 setErrorMessage(intl.formatMessage({id: "settings.consents.requestFailed"}));
             });
     };
 
-    const handleResend = (consentId) => {
+    const handleResend = (consent) => {
         setResendErrorMessage("");
-        axios.post(`/data/consents/${consentId}/resend`, {billerId})
-            .then(() => {
-                alert(intl.formatMessage({id: "settings.consents.resendSuccess"}));
-                fetchConsents();
+        setErrorMessage("");
+        axios.post("/data/settings/consent/resend", {id: consent.id, billerId}, {localErrorHandling: true})
+            .then(({data: resp}) => {
+                if (resp.success) {
+                    fetchConsents(searchTerm);
+                } else {
+                    const errorKey = resp.error ? `settings.consents.resendErrors.${resp.error}` : "settings.consents.resendFailed";
+                    setResendErrorMessage(intl.formatMessage({id: errorKey}, {email: consent.uid}));
+                }
             })
-            .catch(error => {
-                console.error("Error resending consent:", error);
+            .catch(() => {
                 setResendErrorMessage(intl.formatMessage({id: "settings.consents.resendFailed"}));
             });
     };
 
-    const handleRevoke = (consentId) => {
-        if (window.confirm(intl.formatMessage({id: "settings.consents.confirmRevoke"}))) {
-            axios.delete(`/data/consents/${consentId}`, {params: {billerId}})
-                .then(() => {
-                    alert(intl.formatMessage({id: "settings.consents.revokeSuccess"}));
-                    fetchConsents();
-                })
-                .catch(error => {
-                    console.error("Error revoking consent:", error);
-                    alert(intl.formatMessage({id: "settings.consents.revokeFailed"}));
-                });
-        }
+    const handleRemoveModal = (consent) => {
+        setConsentToRemove(consent);
+        setShowUnauthoriseModal(true);
+    };
+
+    const handleRemoveConfirm = () => {
+        if (!consentToRemove) return;
+        setResendErrorMessage("");
+        setErrorMessage("");
+        axios.post("/data/settings/consent/unauthorise", {id: consentToRemove.id, billerId}, {localErrorHandling: true})
+            .then(({data: resp}) => {
+                setShowUnauthoriseModal(false);
+                if (resp.success) {
+                    fetchConsents(searchTerm);
+                } else {
+                    setResendErrorMessage(intl.formatMessage({id: "settings.consents.removeAuthError"}));
+                }
+                setConsentToRemove(null);
+            })
+            .catch(() => {
+                setShowUnauthoriseModal(false);
+                setResendErrorMessage(intl.formatMessage({id: "settings.consents.removeAuthError"}));
+                setConsentToRemove(null);
+            });
+    };
+
+    const handleEdit = (consent) => {
+        setEditingId(consent.id);
+        setEditNoticeId(consent.noticeId || "");
+    };
+
+    const handleCancelEdit = () => {
+        setEditingId(null);
+        setEditNoticeId("");
+    };
+
+    const handleSaveEdit = (consent) => {
+        setResendErrorMessage("");
+        setErrorMessage("");
+        axios.put(`/data/consents/${consent.id}`, {
+            consent: {id: consent.id, billerId, noticeId: editNoticeId}
+        }, {localErrorHandling: true})
+            .then(() => {
+                setEditingId(null);
+                setEditNoticeId("");
+                fetchConsents(searchTerm);
+            })
+            .catch(() => {
+                setResendErrorMessage(intl.formatMessage({id: "settings.consents.authUpdateError"}));
+                setEditingId(null);
+                setEditNoticeId("");
+            });
     };
 
     if (isLoading) {
@@ -186,10 +254,10 @@ const ConsentsSettings = ({billerId, biller, intl}) => {
                                             onChange={(e) => setSearchTerm(e.target.value)}
                                         />
                                         <span className="input-group-btn">
-                                            <button 
-                                                title="Search" 
-                                                id="mailersearch" 
-                                                type="submit" 
+                                            <button
+                                                title="Search"
+                                                id="mailersearch"
+                                                type="submit"
                                                 className="btn btn-default"
                                             >
                                                 <span className="glyphicon glyphicon-search"></span>
@@ -205,9 +273,9 @@ const ConsentsSettings = ({billerId, biller, intl}) => {
                                                     <th>{intl.formatMessage({id: "settings.consents.emailLabel"})}</th>
                                                     <th>{intl.formatMessage({id: "settings.consents.statusLabel"})}</th>
                                                     <th>
-                                                        {isBiller ? 
-                                                            intl.formatMessage({id: "settings.consents.agentLabel"}) : 
-                                                            intl.formatMessage({id: "settings.consents.billerLabel"})
+                                                        {isBiller
+                                                            ? intl.formatMessage({id: "settings.consents.agentLabel"})
+                                                            : intl.formatMessage({id: "settings.consents.billerLabel"})
                                                         }
                                                     </th>
                                                     {allowAgentRegistrationsFromContacts && (
@@ -229,10 +297,25 @@ const ConsentsSettings = ({billerId, biller, intl}) => {
                                                     consents.map(consent => (
                                                         <tr key={consent.id}>
                                                             <td className="consentcells">{consent.uid}</td>
-                                                            <td className="consentcells">{consent.statusDescription}</td>
+                                                            <td className="consentcells">
+                                                                {STATUS_MAP[consent.status]
+                                                                    ? intl.formatMessage({id: STATUS_MAP[consent.status]})
+                                                                    : consent.status}
+                                                            </td>
                                                             <td className="consentcells">{consent.tagName}</td>
                                                             {allowAgentRegistrationsFromContacts && (
-                                                                <td className="consentcells">{consent.noticeId}</td>
+                                                                <td className="consentcells">
+                                                                    {editingId === consent.id ? (
+                                                                        <input
+                                                                            className="form-control"
+                                                                            value={editNoticeId}
+                                                                            onChange={(e) => setEditNoticeId(e.target.value)}
+                                                                            id="consentNoticeId"
+                                                                        />
+                                                                    ) : (
+                                                                        consent.noticeId
+                                                                    )}
+                                                                </td>
                                                             )}
                                                             <td className="consentcells">
                                                                 {consent.authorisedOn ? getDateAsUTCFormatted(consent.authorisedOn) : "-"}
@@ -244,18 +327,56 @@ const ConsentsSettings = ({billerId, biller, intl}) => {
                                                                 <div style={{display: "inline-table"}}>
                                                                     <div className="actions-row">
                                                                         <div className="actions btn-group col-xs-12">
-                                                                            {consent.canResend && (
-                                                                                <Button 
-                                                                                    onClick={() => handleResend(consent.id)}
-                                                                                    style={{marginRight: "5px"}}
+                                                                            {editingId !== consent.id && isActive(consent.status) && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    className="btn btn-danger"
+                                                                                    title={intl.formatMessage({id: "settings.consents.removeTitle"})}
+                                                                                    onClick={() => handleRemoveModal(consent)}
                                                                                 >
-                                                                                    {intl.formatMessage({id: "settings.consents.resendButton"})}
-                                                                                </Button>
+                                                                                    <span className="glyphicon glyphicon-remove"></span>
+                                                                                </button>
                                                                             )}
-                                                                            {consent.canRevoke && (
-                                                                                <Button onClick={() => handleRevoke(consent.id)}>
-                                                                                    {intl.formatMessage({id: "settings.consents.revokeButton"})}
-                                                                                </Button>
+                                                                            {isBiller && isPending(consent.status) && editingId !== consent.id && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    className="btn btn-default"
+                                                                                    title={intl.formatMessage({id: "settings.consents.resendTitle"})}
+                                                                                    onClick={() => handleResend(consent)}
+                                                                                >
+                                                                                    <span className="glyphicon glyphicon-repeat"></span>
+                                                                                </button>
+                                                                            )}
+                                                                            {isBiller && isActive(consent.status) && allowAgentRegistrationsFromContacts && (
+                                                                                editingId === consent.id ? (
+                                                                                    <>
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            className="btn btn-success"
+                                                                                            title="Save"
+                                                                                            onClick={() => handleSaveEdit(consent)}
+                                                                                        >
+                                                                                            <span className="glyphicon glyphicon-ok"></span>
+                                                                                        </button>
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            className="btn btn-danger"
+                                                                                            title="Cancel"
+                                                                                            onClick={handleCancelEdit}
+                                                                                        >
+                                                                                            <span className="glyphicon glyphicon-ban-circle"></span>
+                                                                                        </button>
+                                                                                    </>
+                                                                                ) : (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        className="btn btn-default"
+                                                                                        title={intl.formatMessage({id: "settings.consents.editTitle"})}
+                                                                                        onClick={() => handleEdit(consent)}
+                                                                                    >
+                                                                                        <span className="glyphicon glyphicon-pencil"></span>
+                                                                                    </button>
+                                                                                )
                                                                             )}
                                                                         </div>
                                                                     </div>
@@ -273,6 +394,28 @@ const ConsentsSettings = ({billerId, biller, intl}) => {
                     </div>
                 </div>
             </div>
+
+            <Modal show={showUnauthoriseModal} onHide={() => setShowUnauthoriseModal(false)}>
+                <Modal.Header closeButton>
+                    <Modal.Title>{intl.formatMessage({id: "settings.consents.unauthoriseModalHeading"})}</Modal.Title>
+                </Modal.Header>
+                <Modal.Body>
+                    <span dangerouslySetInnerHTML={{
+                        __html: intl.formatMessage(
+                            {id: "settings.consents.unauthoriseModalText"},
+                            {email: consentToRemove?.uid || ""}
+                        )
+                    }}/>
+                </Modal.Body>
+                <Modal.Footer>
+                    <Button onClick={() => setShowUnauthoriseModal(false)}>
+                        {intl.formatMessage({id: "settings.consents.cancel"})}
+                    </Button>
+                    <Button bsStyle="danger" onClick={handleRemoveConfirm}>
+                        {intl.formatMessage({id: "settings.consents.ok"})}
+                    </Button>
+                </Modal.Footer>
+            </Modal>
         </div>
     );
 };

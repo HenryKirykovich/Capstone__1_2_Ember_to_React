@@ -36,7 +36,7 @@ const SpannerMenu = ({intl, biller, user}) => {
             {isBiller(biller) &&
             <MenuItem eventKey="2" onClick={() => history.push(`/customer/biller/${id}/personal/settings`)}>{intl.formatMessage({id: "spannerMenu.notificationSettings"})}</MenuItem>}
             {!isBiller(biller) &&
-            <MenuItem eventKey="2" onClick={() => history.push(`/customer/biller/${id}/settings/biller`)}>{intl.formatMessage({id: "spannerMenu.accountSettings"})}</MenuItem>}
+            <MenuItem eventKey="2" onClick={() => history.push(`/customer/biller/${id}/settings/connections`)}>{intl.formatMessage({id: "spannerMenu.accountSettings"})}</MenuItem>}
             <MenuItem eventKey="3" onClick={() => alert("Add MyBills Account functionality to be implemented")}>{intl.formatMessage({id: "spannerMenu.addMyBillsAccount"})}</MenuItem>
             {!isBiller(biller) &&
                 <React.Fragment>
